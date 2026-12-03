@@ -57,7 +57,6 @@ async function doInit() {
       c.init()
       // Android 13+ 必须运行时申请通知权限（manifest 里声明了 POST_NOTIFICATIONS，还要动态申请一次）
       try { c.requestPermission() } catch (e) { console.warn('[push] requestPermission 失败', e) }
-      console.log('[push] 初始化成功（Cordova 路线 A）')
       diag.mode = 'cordova'
       active = true
       return true
@@ -67,7 +66,6 @@ async function doInit() {
   }
   try {
     await NativeJpush.init()
-    console.log('[push] 初始化成功（自写插件路线 B）')
     diag.mode = 'native'
     active = true
     return true
@@ -332,7 +330,6 @@ export function onPushOpened(handler) {
     try {
       // 联调用：打印点击回调的原始结构，确认 extras 到底在哪一层
       // （后端 extras 是 snake_case 的 conversation_id，插件可能原样透传，也可能包在 extras 字段里）
-      console.log('[push] opened raw =', JSON.stringify(payload))
       const extras = extrasOf(payload)
       const cid = extras && extras.conversation_id
       if (cid) handler(String(cid), extras)
@@ -355,4 +352,32 @@ export function onPushOpened(handler) {
     const pending = window.JPush && window.JPush.openNotification
     if (pending && pending.conversation_id) emit(pending)
   } catch (e) { /* 忽略 */ }
+}
+
+/**
+ * 一键开启：确保通知渠道为「高重要性」（会弹出悬浮横幅）。
+ * @returns {Promise<boolean>} 渠道是否已经允许悬浮横幅
+ */
+export async function ensureHeadsUp() {
+  if (!isNative) return false
+  try {
+    const r = await NotifyPermission.ensureChannel()
+    diag.channel = r && r.importance
+    return !!(r && r.headsUp)
+  } catch (e) {
+    console.warn('[push] 通知渠道检查失败', e)
+    return false
+  }
+}
+
+/** 直达「消息通知」渠道的系统设置页（悬浮横幅开关所在页） */
+export async function openChannelSettings() {
+  if (!isNative) return false
+  try {
+    await NotifyPermission.openChannelSettings()
+    return true
+  } catch (e) {
+    console.warn('[push] 打开渠道设置失败', e)
+    return false
+  }
 }
